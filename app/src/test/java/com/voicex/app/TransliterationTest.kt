@@ -62,7 +62,7 @@ class TransliterationTest {
 
   @Test fun realTranscript() {
     assertEquals(
-      "Majlis Khuddāmul Ahmadiyya will have to tell Ṣadr Ṣāḥib about which Majdis are they going to and how they're going to work with Ṣan‘at-o-Tijārat.",
+      "Majlis Khuddāmul Ahmadiyya will have to tell Ṣadr ṣāḥib about which Majdis are they going to and how they're going to work with Ṣan‘at-o-Tijārat.",
       t("Majlis Khudna Mul Ahmadiyya will have to tell Sadhar Sahib about which Majdis are they going to and how they're going to work with San'at-o-Tijarat."),
     )
   }
@@ -103,22 +103,22 @@ class TransliterationTest {
   }
 
   @Test fun qaidSahib() {
-    assertEquals("Please ask Qā’id Ṣāḥib.", t("Please ask Kait Saib."))
-    assertEquals("Qā’id Ṣāḥib", t("Qaid Sahib"))
-    assertEquals("Qā’id Ṣāḥib", t("Kaid Sahab"))
+    assertEquals("Please ask Qā’id ṣāḥib.", t("Please ask Kait Saib."))
+    assertEquals("Qā’id ṣāḥib", t("Qaid Sahib"))
+    assertEquals("Qā’id ṣāḥib", t("Kaid Sahab"))
     assertEquals("Ḥiṣṣa Jā’idād", t("Hissa Jaidad"))
   }
 
   @Test fun qaidSabAndTeharike() {
-    assertEquals("Qā’id Ṣāḥib", t("Khait Sab"))
-    assertEquals("Ṣadr Ṣāḥib", t("Sadar Sab"))
+    assertEquals("Qā’id ṣāḥib", t("Khait Sab"))
+    assertEquals("Ṣadr ṣāḥib", t("Sadar Sab"))
     for (said in listOf("Teharike Jade", "Teharik Jade", "Tehrike Jade", "Tehreek Jade", "Teharike Jadid", "Tehreek Jadid"))
       assertEquals(said, "Taḥrīk-i-Jadīd", t(said))
   }
 
   @Test fun kaiSahib() {
     for (said in listOf("Kai Sahib", "Kai Sahab", "Kai Saib", "Kai Sab", "Qaid Sahib", "Khait Sab"))
-      assertEquals(said, "Please ask Qā’id Ṣāḥib.", t("Please ask $said."))
+      assertEquals(said, "Please ask Qā’id ṣāḥib.", t("Please ask $said."))
     assertEquals("Kai is here.", t("Kai is here."))
   }
 
@@ -137,20 +137,20 @@ class TransliterationTest {
 
   @Test fun sadrSahib() {
     for (said in listOf("Sadasayab", "Sadasab", "sada sab", "Sada Sayab", "Sada Sahib", "Sadar Sahib", "Sadr Sahab"))
-      assertEquals(said, "Please tell Ṣadr Ṣāḥib.", t("Please tell $said."))
+      assertEquals(said, "Please tell Ṣadr ṣāḥib.", t("Please tell $said."))
   }
 
   @Test fun kaitzabAndInshallah() {
-    assertEquals("Qā’id Ṣāḥib will come inshā’Allāh.", t("Kaitzab will come inshallah."))
+    assertEquals("Qā’id ṣāḥib will come inshā’Allāh.", t("Kaitzab will come inshallah."))
     for (said in listOf("Kaitzab", "Kaitsab", "Kait Sab", "Kaid Sab"))
-      assertEquals(said, "Qā’id Ṣāḥib", t(said))
+      assertEquals(said, "Qā’id ṣāḥib", t(said))
     for (said in listOf("Inshallah", "InshaAllah", "Insha Allah", "Insha'Allah", "In sha Allah", "Inshaallah", "Inshalla"))
       assertEquals(said, "See you then, inshā’Allāh.", t("See you then, $said."))
     assertEquals("Allah", t("Allah"))
   }
 
   @Test fun kaitzaAndAlikum() {
-    assertEquals("Assalām ‘Alaikum, Qā’id Ṣāḥib.", t("Aslam alikum, Kaitza."))
+    assertEquals("Assalām ‘Alaikum, Qā’id ṣāḥib.", t("Aslam alikum, Kaitza."))
     for (said in listOf("Aslam Alikum", "Aslam Alaikum", "Asalam alikum", "Assalam alikum", "Salam alikum"))
       assertEquals(said, "Assalām ‘Alaikum", t(said))
     for (said in listOf("Walikum salam", "Wa alikum salam", "Walikum assalam"))
