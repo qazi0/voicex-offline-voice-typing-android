@@ -149,6 +149,15 @@ class TransliterationTest {
     assertEquals("Allah", t("Allah"))
   }
 
+  @Test fun kaitzaAndAlikum() {
+    assertEquals("Assalām ‘Alaikum, Qā’id Ṣāḥib.", t("Aslam alikum, Kaitza."))
+    for (said in listOf("Aslam Alikum", "Aslam Alaikum", "Asalam alikum", "Assalam alikum", "Salam alikum"))
+      assertEquals(said, "Assalām ‘Alaikum", t(said))
+    for (said in listOf("Walikum salam", "Wa alikum salam", "Walikum assalam"))
+      assertEquals(said, "Wa'laikum Salām", t(said))
+    assertEquals("Aslam is here.", t("Aslam is here."))
+  }
+
   @Test fun khHeardAsH() {
     assertEquals("Khuddām", t("Huddham"))
     assertEquals("Khuddām", t("huddam"))
