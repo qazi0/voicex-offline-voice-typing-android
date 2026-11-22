@@ -77,7 +77,7 @@ object Transliteration {
     )
 
   /** Forms that appear only inside listed phrases ("Maḥmūd Majālis", "Ṣāḥib Niṣāb") but are often said alone. */
-  val DERIVED_TERMS: List<String> = listOf("Afsar", "Assalām ‘Alaikum", "Ḥalqa", "inshā’Allāh", "Jazāk'Allāh", "Qā’id Ṣāḥib", "Ṣadr Ṣāḥib", "Wa'laikum Salām", "Khuddām", "Majālis", "Ṣāḥib")
+  val DERIVED_TERMS: List<String> = listOf("Afsar", "Afsar Jalsa Sālāna", "Afsar Jalsa Gāh", "Afsar Khidmat Khalq", "Assalām ‘Alaikum", "Ḥalqa", "inshā’Allāh", "Jazāk'Allāh", "Qā’id Ṣāḥib", "Ṣadr Ṣāḥib", "Wa'laikum Salām", "Khuddām", "Majālis", "Ṣāḥib")
 
   /** Common spellings the loose key still misses: spoken/Urdu-style spelling -> official term. */
   private val EXTRA_SPELLINGS: Map<String, String> =
@@ -139,6 +139,12 @@ object Transliteration {
       "Walikum Salam" to "Wa'laikum Salām",
       "Wa Alikum Salam" to "Wa'laikum Salām",
       "Walikum Assalam" to "Wa'laikum Salām",
+      // "Afsar" heard as "of sir": only fixed in front of these offices, so "of Sir John" is left alone.
+      "Of Sir Jalsa Salana" to "Afsar Jalsa Sālāna",
+      "Of Sir Jalsa Gah" to "Afsar Jalsa Gāh",
+      "Of Sir Khidmat Khalq" to "Afsar Khidmat Khalq",
+      "Of Sir Hidmat Khalk" to "Afsar Khidmat Khalq",
+      "Hidmat Khalk" to "Khidmat Khalq",
       "Hazoor" to "Ḥuḍūr",
       "Huzur" to "Ḥuḍūr",
       "Tehrik Jadid" to "Taḥrīk-i-Jadīd",

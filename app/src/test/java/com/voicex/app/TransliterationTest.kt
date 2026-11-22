@@ -158,6 +158,17 @@ class TransliterationTest {
     assertEquals("Aslam is here.", t("Aslam is here."))
   }
 
+  @Test fun ofSirIsAfsar() {
+    assertEquals(
+      "Afsar Jalsa Sālāna, Afsar Jalsa Gāh, Afsar Khidmat Khalq.",
+      t("Of Sir Jalsa Sālāna, of Sir Jalsa Gāh, of Sir Hidmate Khalk."),
+    )
+    assertEquals("Afsar Jalsa Sālāna", t("of sir Jalsa Salana"))
+    assertEquals("Khidmat Khalq", t("Hidmate Khalk"))
+    assertEquals("Khidmat Khalq", t("Hidmat-e-Khalq"))
+    assertEquals("The knighthood of Sir John.", t("The knighthood of Sir John."))
+  }
+
   @Test fun khHeardAsH() {
     assertEquals("Khuddām", t("Huddham"))
     assertEquals("Khuddām", t("huddam"))
