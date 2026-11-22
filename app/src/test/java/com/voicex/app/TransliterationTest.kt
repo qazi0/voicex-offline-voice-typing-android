@@ -141,11 +141,11 @@ class TransliterationTest {
   }
 
   @Test fun kaitzabAndInshallah() {
-    assertEquals("Qā’id Ṣāḥib will come In shā’ Allāh.", t("Kaitzab will come inshallah."))
+    assertEquals("Qā’id Ṣāḥib will come inshā’Allāh.", t("Kaitzab will come inshallah."))
     for (said in listOf("Kaitzab", "Kaitsab", "Kait Sab", "Kaid Sab"))
       assertEquals(said, "Qā’id Ṣāḥib", t(said))
     for (said in listOf("Inshallah", "InshaAllah", "Insha Allah", "Insha'Allah", "In sha Allah", "Inshaallah", "Inshalla"))
-      assertEquals(said, "See you then, In shā’ Allāh.", t("See you then, $said."))
+      assertEquals(said, "See you then, inshā’Allāh.", t("See you then, $said."))
     assertEquals("Allah", t("Allah"))
   }
 
