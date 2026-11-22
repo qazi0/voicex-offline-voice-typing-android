@@ -174,6 +174,12 @@ class TransliterationTest {
       assertEquals(said, "Muhtamim ṣāḥib will speak.", t("$said Sahib will speak."))
   }
 
+  @Test fun rabita() {
+    for (said in listOf("Rapta", "Rabta", "Rabtah", "Rabita", "Raabta"))
+      assertEquals(said, "Please stay in Rābiṭa with him.", t("Please stay in $said with him."))
+    assertEquals("Rābi‘", t("Rabi"))
+  }
+
   @Test fun khHeardAsH() {
     assertEquals("Khuddām", t("Huddham"))
     assertEquals("Khuddām", t("huddam"))

@@ -77,7 +77,7 @@ object Transliteration {
     )
 
   /** Forms that appear only inside listed phrases ("Maḥmūd Majālis", "Ṣāḥib Niṣāb") but are often said alone. */
-  val DERIVED_TERMS: List<String> = listOf("Afsar", "Afsar Jalsa Sālāna", "Afsar Jalsa Gāh", "Afsar Khidmat Khalq", "Assalām ‘Alaikum", "Ḥalqa", "Muhtamim", "inshā’Allāh", "Jazāk'Allāh", "Qā’id ṣāḥib", "Ṣadr ṣāḥib", "Wa'laikum Salām", "Khuddām", "Majālis", "ṣāḥib")
+  val DERIVED_TERMS: List<String> = listOf("Afsar", "Afsar Jalsa Sālāna", "Afsar Jalsa Gāh", "Afsar Khidmat Khalq", "Assalām ‘Alaikum", "Ḥalqa", "Muhtamim", "Rābiṭa", "inshā’Allāh", "Jazāk'Allāh", "Qā’id ṣāḥib", "Ṣadr ṣāḥib", "Wa'laikum Salām", "Khuddām", "Majālis", "ṣāḥib")
 
   /** Common spellings the loose key still misses: spoken/Urdu-style spelling -> official term. */
   private val EXTRA_SPELLINGS: Map<String, String> =
@@ -148,6 +148,9 @@ object Transliteration {
       "Motonim" to "Muhtamim",
       "Motamim" to "Muhtamim",
       "Mutamim" to "Muhtamim",
+      "Rapta" to "Rābiṭa",
+      "Rabta" to "Rābiṭa",
+      "Rabtah" to "Rābiṭa",
       "Hazoor" to "Ḥuḍūr",
       "Huzur" to "Ḥuḍūr",
       "Tehrik Jadid" to "Taḥrīk-i-Jadīd",
