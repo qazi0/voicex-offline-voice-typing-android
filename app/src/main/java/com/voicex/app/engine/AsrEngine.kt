@@ -506,6 +506,7 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
   /** Runs the benchmark for the selected model and stores the result. [progress] gets one line per step. */
   suspend fun runBenchmark(progress: (String) -> Unit = {}): BenchmarkResult =
     withContext(dispatcher) {
+      progress("Initialising compute backends…")
       initNative()
       val spec = currentSpec()
       if (!ModelFiles.isPresent(context, spec)) throw NoModelException(spec)

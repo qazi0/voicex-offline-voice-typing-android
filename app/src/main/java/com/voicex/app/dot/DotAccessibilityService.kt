@@ -71,7 +71,7 @@ class DotAccessibilityService : AccessibilityService(), DotView.Listener, Output
       app.settings.changes.collect { key ->
         dot?.let { applySettings(it) }
         if (key == Settings.K_DOT_SIZE) app.settings.resetDotOffsets()
-        if (key == Settings.K_KEEP_LOADED || key == Settings.K_MODEL || key == Settings.K_BACKEND || key == Settings.K_THREADS || key == Settings.K_LANGUAGE) maybePreload()
+        if (key == Settings.K_KEEP_LOADED || key == Settings.K_MODEL || key == Settings.K_BACKEND || key == Settings.K_THREADS || key == Settings.K_LANGUAGE || key == Settings.K_SETUP_DONE) maybePreload()
         if (key == Settings.K_WHISPER_LANGUAGE) dot?.invalidate()
         refresh()
       }
@@ -90,7 +90,9 @@ class DotAccessibilityService : AccessibilityService(), DotView.Listener, Output
 
   /** Default lifecycle: load at service start and keep resident. */
   private fun maybePreload() {
+    if (!app.settings.setupDone) return
     if (!app.settings.keepLoaded) return
+    if (app.engine.benchRunning.value) return
     if (!ModelFiles.isPresent(this, ModelSpec.active(app.settings))) return
     app.scope.launch { runCatching { app.engine.ensureLoaded() }.onFailure { AppLog.w(TAG, "preload failed: $it") } }
   }

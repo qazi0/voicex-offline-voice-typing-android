@@ -13,9 +13,10 @@ set(THIRD_PARTY    ${CMAKE_CURRENT_LIST_DIR}/../../../../third_party)
 
 # --- VoiceX patches to the submodule ---------------------------------------------------------------
 # transcribe-whisper-short-window.patch: optional short encoder window for Whisper (Urdu), see README.
+# transcribe-hexagon-min-arch.patch: skip Hexagon backend cleanly on DSPs older than v73 (e.g. v68/v69).
 # Applied once; a tree that already has it (reverse-check passes) is left alone.
 find_package(Git REQUIRED)
-foreach(patch transcribe-whisper-short-window.patch)
+foreach(patch transcribe-whisper-short-window.patch transcribe-hexagon-min-arch.patch)
   set(patch_file ${CMAKE_CURRENT_LIST_DIR}/../../../../patches/${patch})
   execute_process(COMMAND ${GIT_EXECUTABLE} apply --reverse --check ${patch_file}
     WORKING_DIRECTORY ${TRANSCRIBE_SRC} RESULT_VARIABLE already OUTPUT_QUIET ERROR_QUIET)

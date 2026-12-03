@@ -1,0 +1,30 @@
+diff --git a/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index 4545944..a861f1c 100644
+--- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -8698,12 +8698,12 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
+     if (!str_arch) {
+         int err = htpdrv_get_arch(CDSP_DOMAIN_ID, &opt_arch);
+         if (err != 0) {
+-            GGML_LOG_ERROR("ggml-hex: failed to query HTP version (err %d) defaulting to v73\n", err);
+-            opt_arch = 73;
++            GGML_LOG_WARN("ggml-hex: failed to query HTP version (err %d); skipping Hexagon backend\n", err);
++            return;
+         } else {
+             if (opt_arch < 73) {
+-                GGML_LOG_WARN("ggml-hex: Hexagon arch v%d is under supported range, capping at v73\n", opt_arch);
+-                opt_arch = 73;
++                GGML_LOG_WARN("ggml-hex: Hexagon arch v%d is below minimum supported v73; skipping Hexagon backend\n", opt_arch);
++                return;
+             } else if (opt_arch > 81) {
+                 GGML_LOG_WARN("ggml-hex: Hexagon arch v%d is over supported range, capping at v81\n", opt_arch);
+                 opt_arch = 81;
+@@ -8984,7 +8984,7 @@ ggml_backend_reg_t ggml_backend_hexagon_reg(void) {
+         initialized = true;
+     }
+ 
+-    return &reg;
++    return reg.context != NULL ? &reg : NULL;
+ }
+ 
+ GGML_BACKEND_DL_IMPL(ggml_backend_hexagon_reg)
