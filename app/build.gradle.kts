@@ -24,13 +24,13 @@ val keystoreProps = Properties().apply {
 
 android {
   namespace = "com.voicex.app"
-  compileSdk = 37
-  ndkVersion = "30.0.16248370"
+  compileSdk = 36
+  ndkVersion = "29.0.13113456"
 
   defaultConfig {
     applicationId = "com.voicex.app"
     minSdk = 31
-    targetSdk = 37
+    targetSdk = 36
     versionCode = voicexVersionCode
     versionName = voicexVersionName
 
@@ -51,7 +51,7 @@ android {
   externalNativeBuild {
     cmake {
       path("src/main/cpp/CMakeLists.txt")
-      version = "4.1.2"
+      version = "3.22.1"
     }
   }
 
@@ -101,6 +101,7 @@ android {
       excludes += "**/libggml-cpu-android_armv9.2_2.so"
       // Hexagon DSP code: the NDK's strip doesn't understand it
       keepDebugSymbols += "**/libggml-htp-*.so"
+      keepDebugSymbols += "**/libQnnHtpV68Skel.so"
     }
   }
 }

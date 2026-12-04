@@ -23,9 +23,10 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.VoiceX"
-        tools:targetApi="37">
+        tools:targetApi="36">
 
         <!-- vendor GPU / NPU libraries, opened by the ggml OpenCL and Hexagon backends when present -->
         <uses-native-library android:name="libOpenCL.so" android:required="false" />

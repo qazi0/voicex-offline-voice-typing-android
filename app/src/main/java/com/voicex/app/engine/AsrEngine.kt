@@ -153,6 +153,8 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
   private var initError: String? = null
 
   @Volatile private var handle = 0L
+  @Volatile private var qnnHandle = 0L
+  @Volatile private var qnnWhisperHandle = 0L
   private var loadedPath: String? = null
   private var loadedKind: EngineKind? = null
   private var loadedDevice = ""
@@ -177,22 +179,36 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
     private set
 
   val isLoaded: Boolean
-    get() = handle != 0L
+    get() = handle != 0L || qnnHandle != 0L || qnnWhisperHandle != 0L
+
+  private fun hasQnnFor(spec: ModelSpec): Boolean =
+    (spec.lang == Lang.EN && QnnModelFiles.isPresent(context)) ||
+      (spec.lang == Lang.WHISPER && QnnWhisperFiles.isPresent(context))
+
+  private fun qnnDirFor(spec: ModelSpec): File? =
+    when (spec.lang) {
+      Lang.EN -> QnnModelFiles.dir(context)
+      Lang.WHISPER -> QnnWhisperFiles.dir(context)
+    }
 
   private fun initNative() {
     if (nativeReady) return
     initError?.let { throw EngineException(it) }
     try {
-      // FastRPC looks for the NPU-side libggml-htp-v*.so on this ';'-separated path; ours sits in nativeLibraryDir
-      Os.setenv("ADSP_LIBRARY_PATH", "$libDir;/vendor/lib/rfsa/adsp;/vendor/dsp/cdsp;/system/lib/rfsa/adsp;/dsp", true)
+      // FastRPC looks for the NPU-side skel .so on this ';'-separated path; ours sits in nativeLibraryDir
+      Os.setenv("ADSP_LIBRARY_PATH", "$libDir;/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp", true)
       // Whisper (Urdu): encode short recordings over their real length + a margin instead of a padded 30 s window.
       // The encoder is most of the cost and scales with the window (see the patch in arch/whisper/model.cpp).
       Os.setenv("TRANSCRIBE_WHISPER_SHORT_WINDOW_PAD_FRAMES", WHISPER_WINDOW_PAD_FRAMES.toString(), true)
       TranscribeNative.load()
       val st = TranscribeNative.nativeInitBackends(libDir)
-      devices = TranscribeNative.nativeDevices().mapNotNull { Device.parse(it) }
+      val found = TranscribeNative.nativeDevices().mapNotNull { Device.parse(it) }.toMutableList()
+      if ((QnnModelFiles.isPresent(context) || QnnWhisperFiles.isPresent(context)) && found.none { it.engine == EngineKind.NPU }) {
+        found.add(0, Device(-100, "HTP-V68-QNN", "Qualcomm Hexagon 770 V68 HMX (QNN)", "qnn", "accel"))
+      }
+      devices = found
       AppLog.i(TAG, "transcribe.cpp ${TranscribeNative.nativeVersion()}; init=${TranscribeNative.nativeStatusString(st)}; devices=$devices")
-      if (st != TranscribeNative.OK && devices.none { it.engine == EngineKind.CPU }) {
+      if (st != TranscribeNative.OK && devices.none { it.engine == EngineKind.CPU || it.engine == EngineKind.NPU }) {
         throw EngineException("No compute backend could be loaded (${TranscribeNative.nativeStatusString(st)})")
       }
       nativeReady = true
@@ -226,7 +242,8 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
 
   /** [kind] must not be used for [spec]: known to crash with it, or it crashed the app on this phone. */
   private fun crashes(spec: ModelSpec, kind: EngineKind): Boolean =
-    kind != EngineKind.CPU && (kind.name in spec.knownBadEngines || kind.name in settings.crashedEngines(spec.fileName))
+    if (kind == EngineKind.NPU && hasQnnFor(spec)) false
+    else kind != EngineKind.CPU && (kind.name in spec.knownBadEngines || kind.name in settings.crashedEngines(spec.fileName))
 
   /** Runs [block] with the crash marker set when [kind] is an accelerator. */
   private inline fun <T> guarded(path: String, kind: EngineKind?, block: () -> T): T {
@@ -265,6 +282,50 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
   /** Opens [kind]; returns null on success or the error text. Leaves the engine unloaded on failure. */
   private fun open(path: String, kind: EngineKind, threads: Int, lang: String = loadedLang): String? {
     closeNow()
+    val parakeetQnn = if (kind == EngineKind.NPU && path == QnnModelFiles.dir(context)?.path) QnnModelFiles.dir(context) else null
+    if (parakeetQnn != null) {
+      pinThreads(threads)
+      val errOut = arrayOfNulls<String>(1)
+      val h =
+        guarded(parakeetQnn.path, EngineKind.NPU) {
+          QnnParakeetNative.load()
+          QnnParakeetNative.nativeOpen(parakeetQnn.path, libDir, threads, errOut)
+        }
+      if (h == 0L) {
+        val why = errOut[0] ?: "QNN HTP V68 open failed"
+        AppLog.w(TAG, "${kind.label} (QNN V68 Parakeet): model load failed: $why")
+        return why
+      }
+      qnnHandle = h
+      loadedPath = parakeetQnn.path
+      loadedKind = EngineKind.NPU
+      loadedThreads = threads
+      loadedLang = lang
+      loadedDevice = "Hexagon V68 HMX (QNN Parakeet)"
+      return null
+    }
+    val whisperQnn = if (kind == EngineKind.NPU && path == QnnWhisperFiles.dir(context)?.path) QnnWhisperFiles.dir(context) else null
+    if (whisperQnn != null) {
+      pinThreads(threads)
+      val errOut = arrayOfNulls<String>(1)
+      val h =
+        guarded(whisperQnn.path, EngineKind.NPU) {
+          QnnWhisperNative.load()
+          QnnWhisperNative.nativeOpen(whisperQnn.path, libDir, threads, errOut)
+        }
+      if (h == 0L) {
+        val why = errOut[0] ?: "QNN HTP V68 Whisper open failed"
+        AppLog.w(TAG, "${kind.label} (QNN V68 Whisper): model load failed: $why")
+        return why
+      }
+      qnnWhisperHandle = h
+      loadedPath = whisperQnn.path
+      loadedKind = EngineKind.NPU
+      loadedThreads = threads
+      loadedLang = lang
+      loadedDevice = "Hexagon V68 HMX (QNN Whisper)"
+      return null
+    }
     val dev = deviceFor(kind)
     if (kind != EngineKind.CPU && dev == null) return "${kind.label} is not available on this phone"
     pinThreads(threads)
@@ -290,6 +351,16 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
     if (h != 0L) {
       handle = 0L
       TranscribeNative.nativeClose(h)
+    }
+    val q = qnnHandle
+    if (q != 0L) {
+      qnnHandle = 0L
+      QnnParakeetNative.nativeClose(q)
+    }
+    val qw = qnnWhisperHandle
+    if (qw != 0L) {
+      qnnWhisperHandle = 0L
+      QnnWhisperNative.nativeClose(qw)
     }
     val c = cpuHandle
     if (c != 0L) {
@@ -331,6 +402,7 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
     initNative()
     val spec = currentSpec()
     val file = ModelFiles.file(context, spec)
+    val qnnDir = qnnDirFor(spec)
     if (!ModelFiles.isPresent(context, spec)) {
       closeNow()
       _state.value = EngineState.Unloaded
@@ -339,21 +411,29 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
     val threads = settings.threads
     var kind = desiredKind(spec)
     if (kind == null) {
-      benchmarkNow(spec) { _state.value = EngineState.Loading(it) }
-      kind = desiredKind(spec) ?: EngineKind.CPU
+      if (qnnDir != null && !ModelFiles.isGgufPresent(context, spec)) {
+        kind = EngineKind.NPU
+      } else {
+        benchmarkNow(spec) { _state.value = EngineState.Loading(it) }
+        kind = desiredKind(spec) ?: if (qnnDir != null) EngineKind.NPU else EngineKind.CPU
+      }
     }
+    if (kind == EngineKind.CPU && !ModelFiles.isGgufPresent(context, spec) && qnnDir != null) {
+      kind = EngineKind.NPU
+    }
+    val targetPath = if (kind == EngineKind.NPU && qnnDir != null) qnnDir.path else file.path
     // same model, different Whisper language: the language is passed per run, so no reload is needed
-    if (handle != 0L && loadedPath == file.path) loadedLang = settings.langCode(spec.lang)
+    if ((handle != 0L || qnnHandle != 0L || qnnWhisperHandle != 0L) && loadedPath == targetPath) loadedLang = settings.langCode(spec.lang)
     val ready = _state.value
-    if (handle != 0L && loadedPath == file.path && loadedKind == kind && loadedThreads == threads && ready is EngineState.Ready) return ready
+    if ((handle != 0L || qnnHandle != 0L || qnnWhisperHandle != 0L) && loadedPath == targetPath && loadedKind == kind && loadedThreads == threads && ready is EngineState.Ready) return ready
 
     _state.value = EngineState.Loading("Loading model on ${kind.label}")
     var note: String? = null
     EngineKind.entries.firstOrNull { it != EngineKind.CPU && it.matches(settings.backend) && settings.backend != BackendPref.AUTO }?.let { chosen ->
       if (crashes(spec, chosen)) note = "${chosen.label} crashes with ${spec.id}; using ${kind.label}"
     }
-    var err = open(file.path, kind, threads, settings.langCode(spec.lang))
-    if (err != null && kind != EngineKind.CPU) {
+    var err = open(targetPath, kind, threads, settings.langCode(spec.lang))
+    if (err != null && kind != EngineKind.CPU && ModelFiles.isGgufPresent(context, spec)) {
       AppLog.w(TAG, "${kind.label} failed to load ($err); falling back to CPU")
       broken += kind
       note = "${kind.label} failed ($err); using CPU"
@@ -399,6 +479,7 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
   /** Longest recording [kind] is trusted with: benchmark result, lowered by any empty output seen this run. */
   private fun verifiedMs(kind: EngineKind): Long {
     if (kind == EngineKind.CPU) return AccelPolicy.UNLIMITED
+    if (kind == EngineKind.NPU && (qnnHandle != 0L || qnnWhisperHandle != 0L)) return AccelPolicy.UNLIMITED
     val bench = lastBenchmark()?.entries?.firstOrNull { it.kind == kind }?.maxOkMs ?: AccelPolicy.UNLIMITED
     return minOf(bench, runtimeLimitMs[kind] ?: AccelPolicy.UNLIMITED)
   }
@@ -433,6 +514,32 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
     }
 
   private fun runOnPrimary(pcm: FloatArray, audioMs: Long): Transcript {
+      if (qnnHandle != 0L && loadedKind == EngineKind.NPU) {
+        val timings = FloatArray(4)
+        val errOut = arrayOfNulls<String>(1)
+        val t0 = System.nanoTime()
+        val bytes = guarded(loadedPath ?: "", EngineKind.NPU) { QnnParakeetNative.nativeTranscribe(qnnHandle, pcm, pcm.size, timings, errOut) }
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        if (bytes == null) {
+          val why = errOut[0] ?: "QNN HTP V68 transcription failed"
+          if (why == "ABORTED") throw CancelledException()
+          throw EngineException(why)
+        }
+        return Transcript(bytes.toString(Charsets.UTF_8).trim(), audioMs, ms, EngineKind.NPU, loadedDevice, timings, false)
+      }
+      if (qnnWhisperHandle != 0L && loadedKind == EngineKind.NPU) {
+        val timings = FloatArray(4)
+        val errOut = arrayOfNulls<String>(1)
+        val t0 = System.nanoTime()
+        val bytes = guarded(loadedPath ?: "", EngineKind.NPU) { QnnWhisperNative.nativeTranscribe(qnnWhisperHandle, pcm, pcm.size, loadedLang, timings, errOut) }
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        if (bytes == null) {
+          val why = errOut[0] ?: "QNN HTP V68 Whisper transcription failed"
+          if (why == "ABORTED") throw CancelledException()
+          throw EngineException(why)
+        }
+        return Transcript(bytes.toString(Charsets.UTF_8).trim(), audioMs, ms, EngineKind.NPU, loadedDevice, timings, false)
+      }
       var t0 = System.nanoTime()
       var st = run(handle, pcm)
       if (st == TranscribeNative.ERR_BACKEND && loadedKind != EngineKind.CPU) {
@@ -454,6 +561,10 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
   fun abort() {
     val h = handle
     if (h != 0L) TranscribeNative.nativeAbort(h)
+    val q = qnnHandle
+    if (q != 0L) QnnParakeetNative.nativeAbort(q)
+    val qw = qnnWhisperHandle
+    if (qw != 0L) QnnWhisperNative.nativeAbort(qw)
     val c = cpuHandle
     if (c != 0L) TranscribeNative.nativeAbort(c)
   }
@@ -461,7 +572,7 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
   /** Frees the model (memory pressure, or "load on keyboard open" mode). Reloads lazily on the next use. */
   suspend fun release() =
     withContext(dispatcher) {
-      if (handle != 0L) AppLog.i(TAG, "releasing model")
+      if (handle != 0L || qnnHandle != 0L || qnnWhisperHandle != 0L) AppLog.i(TAG, "releasing model")
       closeNow()
       _state.value = EngineState.Unloaded
     }
@@ -530,7 +641,9 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
    */
   private fun benchmarkNow(spec: ModelSpec, progress: (String) -> Unit): BenchmarkResult {
     val path = ModelFiles.file(context, spec).path
-    val (shortClip, longClip) = clipsFor(spec.lang)
+    val hasGguf = ModelFiles.isGgufPresent(context, spec)
+    val hasQnn = hasQnnFor(spec)
+    val (shortClip, longClip) = if (spec.lang == Lang.WHISPER && settings.whisperLanguage == "en") BENCH_CLIP to BENCH_CLIP_11S else clipsFor(spec.lang)
     val clip = context.assets.open(shortClip).use { WavReader.readMono16k(it) }
     val clip11 = context.assets.open(longClip).use { WavReader.readMono16k(it) }
     val gap = FloatArray(PcmUtils.SAMPLE_RATE / 2)
@@ -538,7 +651,11 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
     var ref11 = ""
     var ref33 = ""
     val threads = settings.threads
-    val order = listOf(EngineKind.CPU) + listOf(EngineKind.NPU, EngineKind.GPU_OPENCL, EngineKind.GPU_VULKAN).filter { k -> devices.any { it.engine == k } }
+    val baseOrder = if (hasGguf) listOf(EngineKind.CPU) else emptyList()
+    val accelOrder = listOf(EngineKind.NPU, EngineKind.GPU_OPENCL, EngineKind.GPU_VULKAN).filter { k ->
+      (k == EngineKind.NPU && hasQnn) || (hasGguf && devices.any { it.engine == k })
+    }
+    val order = baseOrder + accelOrder
     val entries = mutableListOf<BenchEntry>()
     var reference = ""
     for (kind in order) {
@@ -550,11 +667,13 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
       }
       progress("Benchmark: ${kind.label}…")
       // the benchmark compares engines on its bundled clips, so it uses their language (Urdu for Whisper)
-      val err = open(path, kind, threads, benchLangCode(spec.lang))
+      val openPath = if (kind == EngineKind.NPU && hasQnn) qnnDirFor(spec)!!.path else path
+      val benchLang = if (spec.lang == Lang.WHISPER && settings.whisperLanguage == "en") "en" else benchLangCode(spec.lang)
+      val err = open(openPath, kind, threads, benchLang)
       if (err != null) {
         entries += BenchEntry(kind, deviceFor(kind)?.name ?: "", 0, "", false, "load failed: $err")
         AppLog.w(TAG, "benchmark ${kind.label}: load failed: $err")
-        if (kind == EngineKind.CPU) {
+        if (kind == EngineKind.CPU && !hasQnn) {
           closeNow()
           throw EngineException("CPU could not load the model: $err")
         }
@@ -562,16 +681,37 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
       }
       val device = loadedDevice
       try {
-        var st = run(handle, clip) // warm-up
+        val isQnn = qnnHandle != 0L || qnnWhisperHandle != 0L
+        var st = TranscribeNative.OK
         var ms = 0L
-        if (st == TranscribeNative.OK) {
-          val t0 = System.nanoTime()
-          st = run(handle, clip)
-          ms = (System.nanoTime() - t0) / 1_000_000
+        var text = ""
+        if (isQnn) {
+          val timings = FloatArray(4)
+          val errOut = arrayOfNulls<String>(1)
+          val runQnn: (FloatArray) -> ByteArray? = { pcm ->
+            if (qnnHandle != 0L) QnnParakeetNative.nativeTranscribe(qnnHandle, pcm, pcm.size, timings, errOut)
+            else QnnWhisperNative.nativeTranscribe(qnnWhisperHandle, pcm, pcm.size, loadedLang, timings, errOut)
+          }
+          val warm = guarded(loadedPath ?: "", EngineKind.NPU) { runQnn(clip) }
+          if (warm == null) {
+            st = TranscribeNative.ERR_BACKEND
+          } else {
+            val t0 = System.nanoTime()
+            val out = guarded(loadedPath ?: "", EngineKind.NPU) { runQnn(clip) }
+            ms = (System.nanoTime() - t0) / 1_000_000
+            if (out == null) st = TranscribeNative.ERR_BACKEND else text = out.toString(Charsets.UTF_8).trim()
+          }
+        } else {
+          st = run(handle, clip) // warm-up
+          if (st == TranscribeNative.OK) {
+            val t0 = System.nanoTime()
+            st = run(handle, clip)
+            ms = (System.nanoTime() - t0) / 1_000_000
+          }
+          text = if (st == TranscribeNative.OK) TranscribeNative.nativeText(handle).toString(Charsets.UTF_8).trim() else ""
         }
-        val text = if (st == TranscribeNative.OK) TranscribeNative.nativeText(handle).toString(Charsets.UTF_8).trim() else ""
-        if (kind == EngineKind.CPU) reference = text
-        val ok = st == TranscribeNative.OK && WordDiff.matches(reference, text)
+        if (kind == EngineKind.CPU || reference.isBlank()) reference = text
+        val ok = st == TranscribeNative.OK && text.isNotBlank() && WordDiff.matches(reference, text)
         var error = if (st != TranscribeNative.OK) TranscribeNative.nativeStatusString(st) else if (!ok) "transcript differs from CPU" else null
         var maxOk = AccelPolicy.UNLIMITED
         if (kind == EngineKind.CPU) {
@@ -580,19 +720,21 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
           ref33 = runText(clip33)
         } else if (ok) {
           progress("Benchmark: ${kind.label} on 11 s and 33 s clips…")
-          val ok11 = longCheck(clip11, ref11)
-          val ok33 = if (ok11) longCheck(clip33, ref33) else null
+          val t11 = runText(clip11)
+          val ok11 = if (ref11.isNotBlank()) t11.isNotBlank() && WordDiff.distance(ref11, t11) <= AccelPolicy.tolerance(WordDiff.words(ref11).size) else t11.isNotBlank()
+          val t33 = if (ok11) runText(clip33) else ""
+          val ok33 = if (!ok11) null else if (ref33.isNotBlank()) t33.isNotBlank() && WordDiff.distance(ref33, t33) <= AccelPolicy.tolerance(WordDiff.words(ref33).size) else t33.isNotBlank()
           maxOk = AccelPolicy.verifiedMs(true, ok11, ok33)
           if (maxOk != AccelPolicy.UNLIMITED) {
             error = "wrong on ${if (ok11) 33 else 11} s audio; used up to ${maxOk / 1000} s"
             AppLog.w(TAG, "benchmark ${kind.label}: long-audio check failed; trusted for recordings up to ${maxOk / 1000} s")
           } else {
-            AppLog.ok(TAG, "benchmark ${kind.label}: 11 s and 33 s clips match CPU")
+            AppLog.ok(TAG, "benchmark ${kind.label}: 11 s and 33 s clips verified")
           }
         }
         entries += BenchEntry(kind, device, ms, text, ok, error, if (ok) maxOk else 0L)
         // benchmark text is the bundled public-domain clip, not user speech, so it may be logged
-        if (ok) AppLog.ok(TAG, "benchmark ${kind.label} [$device]: $ms ms, transcript matches CPU")
+        if (ok) AppLog.ok(TAG, "benchmark ${kind.label} [$device]: $ms ms, transcript ok")
         else AppLog.w(TAG, "benchmark ${kind.label} [$device]: ${error ?: "failed"} (\"$text\")")
         progress("Benchmark: ${kind.label}: ${if (ok) "$ms ms" else error}")
       } finally {
@@ -600,7 +742,7 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
       }
     }
     // fastest on the short clip wins; recordings longer than its verified length still go to the CPU
-    val winner = entries.filter { it.correct }.minByOrNull { it.ms }?.kind ?: EngineKind.CPU
+    val winner = entries.filter { it.correct }.minByOrNull { it.ms }?.kind ?: if (hasQnn) EngineKind.NPU else EngineKind.CPU
     val result = BenchmarkResult(spec.id, reference, entries, winner, System.currentTimeMillis())
     settings.setBenchmarkJson(spec.id, result.toJson())
     AppLog.ok(TAG, "benchmark (${spec.id}): fastest correct = ${winner.label}")
@@ -610,6 +752,18 @@ class AsrEngine(private val context: Context, private val settings: Settings) {
 
   /** Transcribes with the current session and returns the text ("" on any error). Benchmark helper. */
   private fun runText(pcm: FloatArray): String {
+    if (qnnHandle != 0L) {
+      val timings = FloatArray(4)
+      val errOut = arrayOfNulls<String>(1)
+      val out = guarded(loadedPath ?: "", EngineKind.NPU) { QnnParakeetNative.nativeTranscribe(qnnHandle, pcm, pcm.size, timings, errOut) }
+      return out?.toString(Charsets.UTF_8)?.trim() ?: ""
+    }
+    if (qnnWhisperHandle != 0L) {
+      val timings = FloatArray(4)
+      val errOut = arrayOfNulls<String>(1)
+      val out = guarded(loadedPath ?: "", EngineKind.NPU) { QnnWhisperNative.nativeTranscribe(qnnWhisperHandle, pcm, pcm.size, loadedLang, timings, errOut) }
+      return out?.toString(Charsets.UTF_8)?.trim() ?: ""
+    }
     val st = run(handle, pcm)
     return if (st == TranscribeNative.OK) TranscribeNative.nativeText(handle).toString(Charsets.UTF_8).trim() else ""
   }

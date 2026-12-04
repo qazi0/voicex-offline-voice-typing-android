@@ -23,9 +23,9 @@ enum class Lang(val key: String) {
 object WhisperLanguages {
   const val DEFAULT = "ur"
 
-  /** Whisper's language codes, in its own order (openai/whisper, whisper/tokenizer.py), without "en". */
+  /** Whisper's language codes, including "en" so Whisper large-v3-turbo can also be used for English. */
   val codes: List<String> =
-    ("zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml " +
+    ("en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml " +
       "cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu " +
       "am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su yue").split(' ')
 
@@ -34,6 +34,7 @@ object WhisperLanguages {
 
   fun englishName(code: String): String =
     when (code) {
+      "en" -> "English (Whisper)"
       "yue" -> "Cantonese"
       "haw" -> "Hawaiian"
       else -> locale(code).getDisplayLanguage(Locale.ENGLISH).takeIf { it.isNotBlank() && it != code } ?: code
@@ -41,12 +42,13 @@ object WhisperLanguages {
 
   /** The language's name in itself (اردو, Français, 中文); the English name when Java has none. */
   fun nativeName(code: String): String {
+    if (code == "en") return "English (Whisper)"
     val l = locale(code)
     val n = l.getDisplayLanguage(l)
     return if (n.isBlank() || n == code) englishName(code) else n.replaceFirstChar { it.titlecase(l) }
   }
 
-  fun badge(code: String): String = code.uppercase(Locale.ROOT)
+  fun badge(code: String): String = if (code == "en") "ENW" else code.uppercase(Locale.ROOT)
 
   /** "اردو · Urdu", "Français · French", or just "Hawaiian" when both names are the same. */
   fun displayName(code: String): String {
@@ -137,6 +139,12 @@ object ModelFiles {
 
   fun partFile(context: Context, spec: ModelSpec) = File(dir(context), spec.fileName + ".part")
 
-  /** Present = fully downloaded and verified (unverified data only ever lives in the .part file). */
-  fun isPresent(context: Context, spec: ModelSpec): Boolean = file(context, spec).let { it.isFile && it.length() == spec.sizeBytes }
+  /** Present = fully downloaded and verified (unverified data only ever lives in the .part file), or QNN V68 NPU bundle installed. */
+  fun isPresent(context: Context, spec: ModelSpec): Boolean =
+    (spec.lang == Lang.EN && com.voicex.app.engine.QnnModelFiles.isPresent(context)) ||
+      (spec.lang == Lang.WHISPER && com.voicex.app.engine.QnnWhisperFiles.isPresent(context)) ||
+      file(context, spec).let { it.isFile && it.length() == spec.sizeBytes }
+
+  /** True only when the GGUF/bin file itself is on disk. */
+  fun isGgufPresent(context: Context, spec: ModelSpec): Boolean = file(context, spec).let { it.isFile && it.length() == spec.sizeBytes }
 }
