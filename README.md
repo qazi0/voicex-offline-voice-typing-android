@@ -38,6 +38,27 @@
 
 ---
 
+## New in this branch (`feat/hexagon-v68-qnn`)
+
+This branch adds Qualcomm QNN HTP **Hexagon V68** (Snapdragon 778G / Hexagon 770) NPU acceleration for both **Parakeet-TDT-0.6B-v3** and **Whisper large-v3-turbo**, alongside the upstream Hexagon `< v73` hang fixes from PR #5:
+
+- **Hexagon V68 NPU for Parakeet-TDT-0.6B-v3** (`qnn_parakeet_jni.cpp`): runs the Conformer encoder as a single precompiled `EPContext` graph on Hexagon V68 HMX via ONNX Runtime QNN (`files/qnn-v68/`).
+- **Hexagon V68 NPU for Whisper large-v3-turbo** (`qnn_whisper_jni.cpp`): runs 100% of the W8A16-quantized Whisper encoder (fused LayerNorm + GeLU, 1 `EPContext` node) on Hexagon V68 HMX (`files/qnn-whisper-v68/`), paired with the INT8 decoder, 99-language token mapping, and pause-aware 9.8 s chunking.
+- **English (Whisper) option**: adds `English (Whisper)` (`ENW`) to the language picker so Whisper can be used or compared directly against Parakeet on English speech.
+- **Hexagon `< v73` and benchmark hang fixes** (PR #5): skips unsupported `< v73` DSPs cleanly in `ggml-hexagon.cpp`, emits a progress line before `initNative()`, and prevents accessibility preloads from racing the setup benchmark.
+
+### Measured results on Samsung Galaxy A73 5G (Snapdragon 778G, Hexagon 770 V68)
+
+5.4 s English benchmark clip (`jfk-5s.wav`), live in-app benchmark:
+
+| Model | Engine | 5.4 s clip | Speed vs. real time | Notes |
+|---|---|---:|---:|---|
+| **Parakeet-TDT-0.6B-v3** | **Hexagon V68 NPU (QNN)** | **291 ms** | **18.6x** | 1 `EPContext` node, verified on 11 s and 33 s clips |
+| **Whisper large-v3-turbo** | **Hexagon V68 NPU (QNN)** | **2,053 ms** | **2.6x** | 8.3x faster than Whisper CPU; Urdu 6.2 s clip runs in 6.1 s (1.0x RT) |
+| Whisper large-v3-turbo | CPU (6 threads) | 17,049 ms | 0.32x | Reference baseline |
+
+---
+
 ## Why
 
 Built-in voice typing on most phones either sends audio to a server or is tied to one keyboard. VoiceX works **next to whatever keyboard you already use** (Samsung Keyboard, Gboard, SwiftKey…) and transcribes **entirely on the phone** with [NVIDIA Parakeet Unified EN 0.6B](https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf) for English and [OpenAI Whisper large-v3-turbo](https://huggingface.co/ggerganov/whisper.cpp) for about 100 other languages, both via [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp).
